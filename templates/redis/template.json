@@ -1,0 +1,25 @@
+{
+  "slug": "redis",
+  "name": "Redis",
+  "category": "数据库",
+  "verified": true,
+  "verifiedVersion": "7.2",
+  "description": "内存键值数据库，支持缓存、消息队列、分布式锁等多种场景。默认无密码，建议通过环境变量设置 requirepass。",
+  "containers": [
+    {
+      "name": "redis",
+      "image": "redis:7.2",
+      "restart": "always",
+      "ports": [
+        {"container": 6379, "host": 6379, "required": true, "label": "Redis"}
+      ],
+      "volumes": [
+        {"source": "./data", "target": "/data", "label": "持久化数据目录"}
+      ],
+      "env": [
+        {"key": "TZ", "value": "Asia/Shanghai", "editable": true, "label": "时区"},
+        {"key": "REDIS_PASSWORD", "value": "", "editable": true, "label": "访问密码（留空则无密码）"}
+      ]
+    }
+  ]
+}

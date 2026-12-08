@@ -1,0 +1,25 @@
+{
+  "slug": "nginx",
+  "name": "Nginx",
+  "category": "Web 服务器",
+  "verified": true,
+  "verifiedVersion": "1.25",
+  "description": "高性能 HTTP 反向代理与静态文件服务器。默认提供 HTTP:80 端口，配置和数据目录可通过挂载点自定义。",
+  "containers": [
+    {
+      "name": "nginx",
+      "image": "nginx:1.25",
+      "restart": "always",
+      "ports": [
+        {"container": 80, "host": 80, "required": true, "label": "HTTP"}
+      ],
+      "volumes": [
+        {"source": "./conf", "target": "/etc/nginx/conf.d", "label": "站点配置目录"},
+        {"source": "./html", "target": "/usr/share/nginx/html", "label": "静态文件目录"}
+      ],
+      "env": [
+        {"key": "TZ", "value": "Asia/Shanghai", "editable": true, "label": "时区"}
+      ]
+    }
+  ]
+}

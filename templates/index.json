@@ -1,0 +1,29 @@
+{
+  "updatedAt": "2026-12-08T11:00:00Z",
+  "templates": [
+    {
+      "slug": "nginx",
+      "name": "Nginx",
+      "category": "Web 服务器",
+      "verified": true,
+      "verifiedVersion": "1.25",
+      "description": "高性能 HTTP 反向代理与静态文件服务器"
+    },
+    {
+      "slug": "redis",
+      "name": "Redis",
+      "category": "数据库",
+      "verified": true,
+      "verifiedVersion": "7.2",
+      "description": "内存键值数据库，支持缓存、消息队列等多种场景"
+    },
+    {
+      "slug": "jellyfin",
+      "name": "Jellyfin",
+      "category": "媒体",
+      "verified": true,
+      "verifiedVersion": "10.9",
+      "description": "开源媒体服务器，管理和流媒体播放影视内容。支持 HTTP 访问，可挂载媒体库目录。"
+    }
+  ]
+}

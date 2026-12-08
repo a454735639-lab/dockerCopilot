@@ -16,6 +16,7 @@ import (
 	"github.com/onlyLTY/dockerCopilot/internal/handler"
 	"github.com/onlyLTY/dockerCopilot/internal/module"
 	"github.com/onlyLTY/dockerCopilot/internal/settings"
+	"github.com/onlyLTY/dockerCopilot/internal/templates"
 	"github.com/onlyLTY/dockerCopilot/internal/svc"
 	"github.com/onlyLTY/dockerCopilot/internal/utiles"
 	"github.com/robfig/cron/v3"
@@ -29,6 +30,9 @@ import (
 
 //go:embed front/*
 var embeddedFront embed.FS
+
+//go:embed templates/*
+var embeddedTemplates embed.FS
 
 var configFile = flag.String("f", "etc/dockerCopilot.yaml", "the config file")
 
@@ -162,6 +166,10 @@ export const customImageLogos = {
 			}
 		}
 	})
+	// 加载模板目录（M3b 模板中心）
+	if tplErr := templates.SetFS(embeddedTemplates); tplErr != nil {
+		logx.Errorf("模板加载失败（不影响核心功能）: %v", tplErr)
+	}
 	handler.RegisterHandlers(server, ctx)
 	RegisterHandlers(server)
 	fmt.Printf("Starting server at %s:%d...\n", c.Host, c.Port)

@@ -1,0 +1,26 @@
+{
+  "slug": "jellyfin",
+  "name": "Jellyfin",
+  "category": "媒体",
+  "verified": true,
+  "verifiedVersion": "10.9",
+  "description": "开源媒体服务器，管理和流媒体播放影视内容。支持 HTTP/HTTPS 访问，可挂载媒体库目录。",
+  "containers": [
+    {
+      "name": "jellyfin",
+      "image": "jellyfin/jellyfin:10.9",
+      "restart": "always",
+      "ports": [
+        {"container": 8096, "host": 8096, "required": true, "label": "HTTP"}
+      ],
+      "volumes": [
+        {"source": "./config", "target": "/config", "label": "配置目录"},
+        {"source": "./cache", "target": "/cache", "label": "缓存目录"},
+        {"source": "./media", "target": "/media", "label": "媒体文件目录"}
+      ],
+      "env": [
+        {"key": "TZ", "value": "Asia/Shanghai", "editable": true, "label": "时区"}
+      ]
+    }
+  ]
+}
