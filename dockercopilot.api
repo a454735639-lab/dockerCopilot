@@ -65,6 +65,17 @@ type (
 		DanglingImages bool `json:"danglingImages"`
 	}
 
+	CleanupScanReq {
+		Categories []string `json:"categories"`
+		Keep       int      `json:"keep"`
+		BackupKeep int      `json:"backupKeep"`
+	}
+
+	CleanupApplyReq {
+		IDs             []string `json:"ids"`
+		AcknowledgeRisk bool     `json:"acknowledgeRisk"`
+	}
+
 	VersionReq {
 		Type string `form:"type"`
 	}
@@ -130,7 +141,6 @@ service dockerCopilot {
 service dockerCopilot {
 	@handler Logout
 		post /auth/logout returns (Resp)
-
 	@handler containersList
 		get /containers returns (Resp)
 
@@ -178,6 +188,12 @@ service dockerCopilot {
 
 	@handler Prune
 		post /system/prune (SystemPruneReq) returns (Resp)
+
+	@handler CleanupScan
+		post /system/cleanup/scan (CleanupScanReq) returns (Resp)
+
+	@handler CleanupApply
+		post /system/cleanup/apply (CleanupApplyReq) returns (Resp)
 
 	@handler GetSettings
 		get /settings returns (Resp)

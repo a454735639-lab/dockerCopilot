@@ -134,6 +134,16 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 				Handler: system.PruneHandler(serverCtx),
 			},
 			{
+				Method:  http.MethodPost,
+				Path:    "/system/cleanup/scan",
+				Handler: system.CleanupScanHandler(serverCtx),
+			},
+			{
+				Method:  http.MethodPost,
+				Path:    "/system/cleanup/apply",
+				Handler: system.CleanupApplyHandler(serverCtx),
+			},
+			{
 				Method:  http.MethodGet,
 				Path:    "/settings",
 				Handler: settings.GetHandler(serverCtx),

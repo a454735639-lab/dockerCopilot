@@ -2,6 +2,7 @@ package utiles
 
 import (
 	"context"
+	"fmt"
 	"sort"
 	"strings"
 
@@ -54,24 +55,20 @@ func PruneOldImages(serviceContext *svc.ServiceContext) {
 		len(report.Candidates), len(report.Removed), len(report.SkippedUsed), report.FreedBytes/1024/1024)
 }
 
-// PruneImagesByRepo 按仓库保留最近 keep 个版本，dryRun 时只返回候选不删除
-func PruneImagesByRepo(serviceContext *svc.ServiceContext, keep int, pruneDangling bool, dryRun bool) PruneReport {
-	if keep < 1 {
-		keep = 1
-	}
-	report := PruneReport{
-		Keep:        keep,
-		DryRun:      dryRun,
-		Candidates:  []PruneItem{},
-		Removed:     []PruneItem{},
-		SkippedUsed: []string{},
-	}
+// collectImageCandidates 收集可清理的镜像候选（只收集，不删除）：
+//  - dangling：无标签（<none>）镜像；
+//  - 每个仓库按创建时间保留最近 keep 个，其余为候选；
+//  - 仍被容器（含已停止）引用的镜像不进候选，记入 skippedUsed。
+//
+// 自动清理（PruneImagesByRepo）与空间体检（cleanup scan）共用这里，
+// 避免两份候选逻辑漂移。
+func collectImageCandidates(serviceContext *svc.ServiceContext, keep int, includeDangling bool) (candidates []PruneItem, skippedUsed []string, err error) {
 	ctx := context.Background()
+	skippedUsed = []string{}
 
 	containers, err := serviceContext.DockerClient.ContainerList(ctx, container.ListOptions{All: true})
 	if err != nil {
-		logx.Errorf("清理旧镜像：获取容器列表失败: %v", err)
-		return report
+		return nil, nil, fmt.Errorf("获取容器列表: %w", err)
 	}
 	inUse := make(map[string]bool, len(containers))
 	keepByRepo := make(map[string]int)
@@ -86,26 +83,16 @@ func PruneImagesByRepo(serviceContext *svc.ServiceContext, keep int, pruneDangli
 
 	images, err := serviceContext.DockerClient.ImageList(ctx, image.ListOptions{})
 	if err != nil {
-		logx.Errorf("清理旧镜像：获取镜像列表失败: %v", err)
-		return report
+		return nil, nil, fmt.Errorf("获取镜像列表: %w", err)
 	}
 
-	handle := func(img image.Summary, repo, tag string) {
+	check := func(img image.Summary, repo, tag string) {
 		item := PruneItem{ID: img.ID, Repo: repo, Tag: tag, Size: img.Size}
 		if inUse[img.ID] {
-			report.SkippedUsed = append(report.SkippedUsed, repo+":"+tag)
+			skippedUsed = append(skippedUsed, repo+":"+tag)
 			return
 		}
-		report.Candidates = append(report.Candidates, item)
-		if dryRun {
-			return
-		}
-		if _, removeErr := serviceContext.DockerClient.ImageRemove(ctx, img.ID, image.RemoveOptions{PruneChildren: true}); removeErr != nil {
-			logx.Errorf("清理旧镜像：删除 %s 失败: %v", item.Repo+":"+item.Tag, removeErr)
-			return
-		}
-		report.Removed = append(report.Removed, item)
-		report.FreedBytes += img.Size
+		candidates = append(candidates, item)
 	}
 
 	groups := make(map[string][]image.Summary)
@@ -136,17 +123,53 @@ func PruneImagesByRepo(serviceContext *svc.ServiceContext, keep int, pruneDangli
 			if parts := strings.Split(img.RepoTags[0], ":"); len(parts) > 1 {
 				tag = parts[len(parts)-1]
 			}
-			handle(img, repo, tag)
+			check(img, repo, tag)
 		}
 	}
 
-	if pruneDangling {
+	if includeDangling {
 		for _, img := range dangling {
-			handle(img, "<none>", "<none>")
+			check(img, "<none>", "<none>")
 		}
 	}
 
-	logx.Infof("清理旧镜像：仓库 %d 组，keep=%d，dryRun=%v", len(groups), keep, dryRun)
+	logx.Infof("收集镜像候选：仓库 %d 组，keep=%d，候选 %d，占用跳过 %d", len(groups), keep, len(candidates), len(skippedUsed))
+	return candidates, skippedUsed, nil
+}
+
+// PruneImagesByRepo 按仓库保留最近 keep 个版本，dryRun 时只返回候选不删除
+func PruneImagesByRepo(serviceContext *svc.ServiceContext, keep int, pruneDangling bool, dryRun bool) PruneReport {
+	if keep < 1 {
+		keep = 1
+	}
+	report := PruneReport{
+		Keep:        keep,
+		DryRun:      dryRun,
+		Candidates:  []PruneItem{},
+		Removed:     []PruneItem{},
+		SkippedUsed: []string{},
+	}
+
+	candidates, skippedUsed, err := collectImageCandidates(serviceContext, keep, pruneDangling)
+	if err != nil {
+		logx.Errorf("清理旧镜像：%v", err)
+		return report
+	}
+	report.Candidates = candidates
+	report.SkippedUsed = skippedUsed
+	if dryRun {
+		return report
+	}
+
+	ctx := context.Background()
+	for _, item := range candidates {
+		if _, removeErr := serviceContext.DockerClient.ImageRemove(ctx, item.ID, image.RemoveOptions{PruneChildren: true}); removeErr != nil {
+			logx.Errorf("清理旧镜像：删除 %s:%s 失败: %v", item.Repo, item.Tag, removeErr)
+			continue
+		}
+		report.Removed = append(report.Removed, item)
+		report.FreedBytes += item.Size
+	}
 	return report
 }
 
