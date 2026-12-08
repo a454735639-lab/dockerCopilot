@@ -150,7 +150,7 @@ func TestIntegrationM2BackupWithDataVolume(t *testing.T) {
 	defer cancel()
 
 	// 1. 拉 alpine
-	if _, _, err := svcCtx.DockerClient.ImagePull(ctx, "alpine:3.20", image.PullOptions{}); err != nil {
+	if _, err := svcCtx.DockerClient.ImagePull(ctx, "alpine:3.20", image.PullOptions{}); err != nil {
 		t.Fatalf("pull alpine:3.20: %v", err)
 	}
 
@@ -172,7 +172,7 @@ func TestIntegrationM2BackupWithDataVolume(t *testing.T) {
 	hostCfg := &container.HostConfig{
 		// Docker 卷挂载：docker 内部把 <volName>: /data 解析为 /var/lib/docker/volumes/<volName>/_data:/data
 		Binds:         []string{volName + ":/data"},
-		RestartPolicy: container.RestartPolicy{Name: container.RestartPolicyNo},
+		RestartPolicy: container.RestartPolicy{Name: container.RestartPolicyDisabled},
 	}
 	created, err := svcCtx.DockerClient.ContainerCreate(ctx, cfg, hostCfg, netNetworkingConfig(), nil, cntrName)
 	if err != nil {
@@ -259,7 +259,7 @@ func TestIntegrationM2BackupWithDataVolume(t *testing.T) {
 // netNetworkingConfig 默认 bridge 网络（模板/容器共用占位）
 func netNetworkingConfig() *network.NetworkingConfig {
 	return &network.NetworkingConfig{
-		Networks: map[string]*network.EndpointSettings{},
+		EndpointsConfig: map[string]*network.EndpointSettings{},
 	}
 }
 
@@ -309,17 +309,18 @@ func TestIntegrationM3bPortScanWithRunningContainer(t *testing.T) {
 	defer cancel()
 
 	// 拉 nginx
-	if _, _, err := svcCtx.DockerClient.ImagePull(ctx, "nginx:1.25", image.PullOptions{}); err != nil {
+	if _, err := svcCtx.DockerClient.ImagePull(ctx, "nginx:1.25", image.PullOptions{}); err != nil {
 		t.Fatalf("pull nginx:1.25: %v", err)
 	}
 
 	hostPort := 18091
 	cntrName := "dc-int-port-" + fmt.Sprintf("%d", time.Now().UnixNano()%1_000_000_000)
+	netCfg := netNetworkingConfig()
 	created, err := svcCtx.DockerClient.ContainerCreate(ctx, &container.Config{
 		Image: "nginx:1.25",
 	}, &container.HostConfig{
 		PortBindings: natBindings(fmt.Sprintf("%d", hostPort)),
-	}, &netNetworkingConfig(), nil, cntrName)
+	}, netCfg, nil, cntrName)
 	if err != nil {
 		t.Fatalf("ContainerCreate: %v", err)
 	}
