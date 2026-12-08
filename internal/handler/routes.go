@@ -13,6 +13,8 @@ import (
 	progress "github.com/onlyLTY/dockerCopilot/internal/handler/progress"
 	settings "github.com/onlyLTY/dockerCopilot/internal/handler/settings"
 	system "github.com/onlyLTY/dockerCopilot/internal/handler/system"
+	template "github.com/onlyLTY/dockerCopilot/internal/handler/template"
+	volume "github.com/onlyLTY/dockerCopilot/internal/handler/volume"
 	version "github.com/onlyLTY/dockerCopilot/internal/handler/version"
 	"github.com/onlyLTY/dockerCopilot/internal/svc"
 
@@ -97,6 +99,21 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 				Method:  http.MethodPost,
 				Path:    "/container/backups/restore",
 				Handler: container.RestoreHandler(serverCtx),
+			},
+			{
+				Method:  http.MethodPost,
+				Path:    "/container/backups/restoreData",
+				Handler: container.RestoreDataHandler(serverCtx),
+			},
+			{
+				Method:  http.MethodPost,
+				Path:    "/container/backup/full",
+				Handler: container.BackupFullHandler(serverCtx),
+			},
+			{
+				Method:  http.MethodGet,
+				Path:    "/container/:id/backup/volumes",
+				Handler: container.BackupVolumesHandler(serverCtx),
 			},
 			{
 				Method:  http.MethodGet,
@@ -220,6 +237,43 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 				Method:  http.MethodGet,
 				Path:    "/version",
 				Handler: version.VersionHandler(serverCtx),
+			},
+		},
+		rest.WithJwt(serverCtx.Config.Auth.AccessSecret),
+		rest.WithPrefix("/api"),
+	)
+
+	server.AddRoutes(
+		[]rest.Route{
+			{
+				Method:  http.MethodGet,
+				Path:    "/volume/:name/tree",
+				Handler: volume.VolumeTreeHandler(serverCtx),
+			},
+			{
+				Method:  http.MethodGet,
+				Path:    "/volume/:name/file",
+				Handler: volume.VolumeFileHandler(serverCtx),
+			},
+			{
+				Method:  http.MethodGet,
+				Path:    "/templates",
+				Handler: template.ListHandler(serverCtx),
+			},
+			{
+				Method:  http.MethodGet,
+				Path:    "/templates/:slug",
+				Handler: template.DetailHandler(serverCtx),
+			},
+			{
+				Method:  http.MethodPost,
+				Path:    "/templates/:slug/plan",
+				Handler: template.PlanHandler(serverCtx),
+			},
+			{
+				Method:  http.MethodPost,
+				Path:    "/templates/:slug/deploy",
+				Handler: template.DeployHandler(serverCtx),
 			},
 		},
 		rest.WithJwt(serverCtx.Config.Auth.AccessSecret),

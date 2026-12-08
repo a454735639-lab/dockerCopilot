@@ -76,6 +76,71 @@ type (
 		AcknowledgeRisk bool     `json:"acknowledgeRisk"`
 	}
 
+	// M2 备份含数据卷
+	BackupFullReq {
+		ID                string   `json:"id"`
+		Exclude           []string `json:"exclude"`
+		PauseDuringBackup bool     `json:"pauseDuringBackup"`
+	}
+
+	ContainerBackupVolumesReq {
+		Id string `path:"id"`
+	}
+
+	ContainerRestoreDataReq {
+		Filename    string `json:"filename"`
+		RestoreData bool   `json:"restoreData"`
+		Overwrite   bool   `json:"overwrite"`
+	}
+
+	// M3a 卷内容浏览
+	VolumeTreeReq {
+		Name string `path:"name"`
+		Path string `form:"path,optional"`
+	}
+
+	VolumeFileReq {
+		Name string `path:"name"`
+		Path string `form:"path"`
+	}
+
+	// M3b 模板中心
+	TemplateSlugReq {
+		Slug string `path:"slug"`
+	}
+
+	TemplateDeployPort {
+		Container int `json:"container"`
+		Host      int `json:"host"`
+	}
+
+	TemplateDeployVolume {
+		Target string `json:"target"`
+		Source string `json:"source"`
+	}
+
+	TemplateDeployEnv {
+		Key   string `json:"key"`
+		Value string `json:"value"`
+	}
+
+	TemplateDeployContainer {
+		Name    string               `json:"name"`
+		Image   string               `json:"image"`
+		Ports   []TemplateDeployPort `json:"ports"`
+		Volumes []TemplateDeployVolume `json:"volumes"`
+		Env     []TemplateDeployEnv  `json:"env"`
+	}
+
+	TemplatePlanReq {
+		Containers []TemplateDeployContainer `json:"containers"`
+	}
+
+	TemplateDeployReq {
+		PlanToken string                  `json:"planToken"`
+		Containers []TemplateDeployContainer `json:"containers"`
+	}
+
 	VersionReq {
 		Type string `form:"type"`
 	}
@@ -171,8 +236,35 @@ service dockerCopilot {
 	@handler restore
 		post /container/backups/restore (ContainerRestoreReq) returns (Resp)
 
+	@handler restoreData
+		post /container/backups/restoreData (ContainerRestoreDataReq) returns (Resp)
+
+	@handler backupFull
+		post /container/backup/full (BackupFullReq) returns (Resp)
+
+	@handler backupVolumes
+		get /container/:id/backup/volumes (ContainerBackupVolumesReq) returns (Resp)
+
 	@handler listBackups
 		get /container/listBackups returns (Resp)
+
+	@handler volumeTree
+		get /volume/:name/tree (VolumeTreeReq) returns (Resp)
+
+	@handler volumeFile
+		get /volume/:name/file (VolumeFileReq) returns (Resp)
+
+	@handler templatesList
+		get /templates returns (Resp)
+
+	@handler templateDetail
+		get /templates/:slug (TemplateSlugReq) returns (Resp)
+
+	@handler templatePlan
+		post /templates/:slug/plan (TemplatePlanReq) returns (Resp)
+
+	@handler templateDeploy
+		post /templates/:slug/deploy (TemplateDeployReq) returns (Resp)
 
 	@handler pull
 		post /image/pull (ImagePullReq) returns (Resp)

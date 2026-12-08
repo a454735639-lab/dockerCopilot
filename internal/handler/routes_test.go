@@ -162,6 +162,68 @@ func TestLogoutRevokesToken(t *testing.T) {
 	}
 }
 
+// 卷浏览（M3a）路由应注册且受 JWT 保护：无 token 访问 tree/file 均 401。
+func TestVolumeRoutesRequireJWT(t *testing.T) {
+	port := getFreePort(t)
+	cfg := config.Config{}
+	cfg.Host = "127.0.0.1"
+	cfg.Port = port
+	cfg.Auth.AccessSecret = "test-secret"
+
+	server := rest.MustNewServer(cfg.RestConf)
+	RegisterHandlers(server, &svc.ServiceContext{Config: cfg})
+	defer server.Stop()
+
+	go server.Start()
+	waitForServer(t, port)
+
+	paths := []string{
+		"/api/volume/myvol/tree",
+		"/api/volume/myvol/file?path=/x",
+	}
+	for _, p := range paths {
+		resp, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d%s", port, p))
+		if err != nil {
+			t.Fatalf("failed to call volume route %s: %v", p, err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("volume route %s expected 401 without JWT, got %d", p, resp.StatusCode)
+		}
+	}
+}
+
+// 模板中心（M3b）路由应注册且受 JWT 保护：无 token 访问均 401。
+func TestTemplateRoutesRequireJWT(t *testing.T) {
+	port := getFreePort(t)
+	cfg := config.Config{}
+	cfg.Host = "127.0.0.1"
+	cfg.Port = port
+	cfg.Auth.AccessSecret = "test-secret"
+
+	server := rest.MustNewServer(cfg.RestConf)
+	RegisterHandlers(server, &svc.ServiceContext{Config: cfg})
+	defer server.Stop()
+
+	go server.Start()
+	waitForServer(t, port)
+
+	paths := []string{
+		"/api/templates",
+		"/api/templates/nginx",
+	}
+	for _, p := range paths {
+		resp, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d%s", port, p))
+		if err != nil {
+			t.Fatalf("failed to call template route %s: %v", p, err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("template route %s expected 401 without JWT, got %d", p, resp.StatusCode)
+		}
+	}
+}
+
 func getFreePort(t *testing.T) int {
 	t.Helper()
 
