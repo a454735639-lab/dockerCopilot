@@ -4,23 +4,58 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/onlyLTY/dockerCopilot/internal/domain/botnotify"
 	"github.com/onlyLTY/dockerCopilot/internal/svc"
 )
 
+// recordingNotifier 记录广播事件。广播是异步派发的，因此需要加锁并等待。
 type recordingNotifier struct {
+	mu         sync.Mutex
 	updates    []botnotify.UpdatesEvent
 	automation []botnotify.AutomationEvent
 }
 
 func (r *recordingNotifier) NotifyUpdates(_ context.Context, evt botnotify.UpdatesEvent) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	r.updates = append(r.updates, evt)
 }
 
 func (r *recordingNotifier) NotifyAutomation(_ context.Context, evt botnotify.AutomationEvent) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	r.automation = append(r.automation, evt)
+}
+
+func (r *recordingNotifier) updatesSnapshot() []botnotify.UpdatesEvent {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := make([]botnotify.UpdatesEvent, len(r.updates))
+	copy(out, r.updates)
+	return out
+}
+
+// waitForUpdates 等待至少 want 条通知送达；超时则返回当前已有内容，
+// 让断言以失败的形式暴露，而不是让测试挂死。
+func (r *recordingNotifier) waitForUpdates(t *testing.T, want int) []botnotify.UpdatesEvent {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		snap := r.updatesSnapshot()
+		if len(snap) >= want || time.Now().After(deadline) {
+			return snap
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// settle 给异步派发一个稳定窗口，用于断言“没有通知”。
+func settle() {
+	time.Sleep(50 * time.Millisecond)
 }
 
 func newTestScheduler(t *testing.T) *Scheduler {
@@ -52,38 +87,43 @@ func TestNotifyNewUpdatesDedup(t *testing.T) {
 	s.notifyNewUpdates(ctx, map[string][]updateCandidate{
 		"local": candidates([2]string{"app1", "img1"}, [2]string{"app2", "img2"}),
 	})
-	if len(rec.updates) != 1 || len(rec.updates[0].Items) != 2 {
-		t.Fatalf("首次应通知 2 项，got %+v", rec.updates)
+	got := rec.waitForUpdates(t, 1)
+	if len(got) != 1 || len(got[0].Items) != 2 {
+		t.Fatalf("首次应通知 2 项，got %+v", got)
 	}
 
 	// 第二次相同集合 → 不再通知
 	s.notifyNewUpdates(ctx, map[string][]updateCandidate{
 		"local": candidates([2]string{"app1", "img1"}, [2]string{"app2", "img2"}),
 	})
-	if len(rec.updates) != 1 {
-		t.Fatalf("重复集合不应再次通知，got %d 次", len(rec.updates))
+	settle()
+	if got := rec.updatesSnapshot(); len(got) != 1 {
+		t.Fatalf("重复集合不应再次通知，got %d 次", len(got))
 	}
 
 	// 新增一项 → 只通知新增项
 	s.notifyNewUpdates(ctx, map[string][]updateCandidate{
 		"local": candidates([2]string{"app1", "img1"}, [2]string{"app2", "img2"}, [2]string{"app3", "img3"}),
 	})
-	if len(rec.updates) != 2 || len(rec.updates[1].Items) != 1 || rec.updates[1].Items[0].Name != "app3" {
-		t.Fatalf("应只通知新增项 app3，got %+v", rec.updates)
+	got = rec.waitForUpdates(t, 2)
+	if len(got) != 2 || len(got[1].Items) != 1 || got[1].Items[0].Name != "app3" {
+		t.Fatalf("应只通知新增项 app3，got %+v", got)
 	}
 
 	// app1 更新完成后消失，再次出现 → 重新通知
 	s.notifyNewUpdates(ctx, map[string][]updateCandidate{
 		"local": candidates([2]string{"app2", "img2"}, [2]string{"app3", "img3"}),
 	})
-	if len(rec.updates) != 2 {
-		t.Fatalf("消失不应触发通知，got %d 次", len(rec.updates))
+	settle()
+	if got := rec.updatesSnapshot(); len(got) != 2 {
+		t.Fatalf("消失不应触发通知，got %d 次", len(got))
 	}
 	s.notifyNewUpdates(ctx, map[string][]updateCandidate{
 		"local": candidates([2]string{"app1", "img1-new"}, [2]string{"app2", "img2"}, [2]string{"app3", "img3"}),
 	})
-	if len(rec.updates) != 3 || rec.updates[2].Items[0].Name != "app1" {
-		t.Fatalf("重新出现的 app1 应再次通知，got %+v", rec.updates)
+	got = rec.waitForUpdates(t, 3)
+	if len(got) != 3 || got[2].Items[0].Name != "app1" {
+		t.Fatalf("重新出现的 app1 应再次通知，got %+v", got)
 	}
 }
 
@@ -99,8 +139,8 @@ func TestNotifyStatePersistsAcrossRestart(t *testing.T) {
 	s1.notifyNewUpdates(ctx, map[string][]updateCandidate{
 		"local": candidates([2]string{"app1", "img1"}),
 	})
-	if len(rec.updates) != 1 {
-		t.Fatalf("首次应通知，got %d", len(rec.updates))
+	if got := rec.waitForUpdates(t, 1); len(got) != 1 {
+		t.Fatalf("首次应通知，got %d", len(got))
 	}
 	if _, err := os.Stat(filepath.Join(dir, "runtime", notifyStateFile)); err != nil {
 		t.Fatalf("状态文件未持久化: %v", err)
@@ -111,8 +151,9 @@ func TestNotifyStatePersistsAcrossRestart(t *testing.T) {
 	s2.notifyNewUpdates(ctx, map[string][]updateCandidate{
 		"local": candidates([2]string{"app1", "img1"}),
 	})
-	if len(rec.updates) != 1 {
-		t.Fatalf("重启后同一集合不应重复通知，got %d 次", len(rec.updates))
+	settle()
+	if got := rec.updatesSnapshot(); len(got) != 1 {
+		t.Fatalf("重启后同一集合不应重复通知，got %d 次", len(got))
 	}
 }
 
@@ -136,11 +177,19 @@ func TestNotifyKeepsOtherInstanceState(t *testing.T) {
 		"remote1": {{Key: instanceKey("remote1", "web@c1"), Item: botnotify.UpdatableItem{Name: "web"}}},
 	})
 	total := 0
-	for _, evt := range rec.updates {
-		total += len(evt.Items)
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		total = 0
+		for _, evt := range rec.updatesSnapshot() {
+			total += len(evt.Items)
+		}
+		if total >= 2 || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 	if total != 2 {
-		t.Fatalf("应共通知 2 项（remote1/web + local/app1），got %d: %+v", total, rec.updates)
+		t.Fatalf("应共通知 2 项（remote1/web + local/app1），got %d: %+v", total, rec.updatesSnapshot())
 	}
 }
 

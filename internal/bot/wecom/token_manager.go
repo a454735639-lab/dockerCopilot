@@ -12,6 +12,12 @@ import (
 	"time"
 )
 
+const (
+	// negativeCacheTTL gettoken 失败后的负缓存时长。
+	// 远小于正常 token 有效期（7200s），既避免限流风暴又能较快恢复。
+	negativeCacheTTL = 30 * time.Second
+)
+
 // tokenProvider 抽象令牌获取，便于测试注入。
 type tokenProvider interface {
 	Token(ctx context.Context) (string, error)
@@ -29,6 +35,10 @@ type TokenManager struct {
 	mu          sync.Mutex
 	cachedToken string
 	expire      time.Time
+	// failUntil / failErr 负缓存：gettoken 失败后在短时间内直接返回同一错误，
+	// 避免高频通知时反复打 gettoken 触发平台限流（45009）。
+	failUntil time.Time
+	failErr   error
 }
 
 // NewTokenManager 创建一个令牌管理器。
@@ -57,15 +67,25 @@ func (m *TokenManager) token(ctx context.Context, force bool) (string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	if m.failErr != nil && m.now().Before(m.failUntil) {
+		return "", m.failErr
+	}
 	if !force && m.cachedToken != "" && m.now().Add(m.cfg.TokenRefreshSkew()).Before(m.expire) {
 		return m.cachedToken, nil
 	}
 	token, expire, err := m.fetch(ctx)
 	if err != nil {
+		// 仅缓存非取消类错误：调用方 ctx 取消/超时不应阻塞后续正常请求。
+		if ctx.Err() == nil {
+			m.failErr = err
+			m.failUntil = m.now().Add(negativeCacheTTL)
+		}
 		return "", err
 	}
 	m.cachedToken = token
 	m.expire = expire
+	m.failErr = nil
+	m.failUntil = time.Time{}
 	return token, nil
 }
 

@@ -28,19 +28,33 @@ type Config struct {
 	ProxyURL string
 	// 可选自定义 API 地址，用于测试或代理网关
 	APIBase string
+	// 启动时是否发送一条启动通知。默认关闭，避免每次重启都打扰。
+	StartupNotify bool
+	// 是否附带镜像更新摘要（读取 release notes）。默认开启，失败时静默降级。
+	ReleaseSummary bool
 }
 
 // ConfigFromRuntime 从运行时配置映射读取企业微信配置。
 func ConfigFromRuntime(cfg svc.BackupRuntimeConfig) Config {
 	wc := cfg.WeCom
 	return Config{
-		Enabled:   svc.AsBool(wc["enabled"]),
-		CorpID:    strings.TrimSpace(svc.AsString(wc["corp_id"], "")),
-		AgentID:   strings.TrimSpace(svc.AsString(wc["agent_id"], "")),
-		AppSecret: strings.TrimSpace(svc.AsString(wc["app_secret"], "")),
-		ProxyURL:  strings.TrimSpace(svc.AsString(wc["proxy_url"], "")),
-		APIBase:   strings.TrimSpace(svc.AsString(wc["api_base"], "")),
+		Enabled:        svc.AsBool(wc["enabled"]),
+		CorpID:         strings.TrimSpace(svc.AsString(wc["corp_id"], "")),
+		AgentID:        strings.TrimSpace(svc.AsString(wc["agent_id"], "")),
+		AppSecret:      strings.TrimSpace(svc.AsString(wc["app_secret"], "")),
+		ProxyURL:       strings.TrimSpace(svc.AsString(wc["proxy_url"], "")),
+		APIBase:        strings.TrimSpace(svc.AsString(wc["api_base"], "")),
+		StartupNotify:  svc.AsBool(wc["startup_notify"]),
+		ReleaseSummary: boolWithDefault(wc["release_summary"], true),
 	}
+}
+
+// boolWithDefault 读取布尔配置，键缺失时使用默认值。
+func boolWithDefault(v interface{}, fallback bool) bool {
+	if v == nil {
+		return fallback
+	}
+	return svc.AsBool(v)
 }
 
 // Normalized 返回规范化配置：清理空白、补全默认值。

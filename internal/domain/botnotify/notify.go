@@ -54,8 +54,9 @@ type AutomationEvent struct {
 	At          time.Time
 }
 
-// Notifier 由各 Bot 实现并注册。所有方法都应当是非阻塞或自带超时的，
-// 广播方在独立 goroutine 中串行调用它们，一个渠道的慢/错不应影响其它渠道。
+// Notifier 由各 Bot 实现并注册。所有方法都应当自带超时；
+// 广播方在独立 goroutine 中派发，因此调用方不会被发送耗时阻塞，
+// 一个渠道的慢/错也不会影响其它渠道（不保证渠道间的发送顺序）。
 type Notifier interface {
 	NotifyUpdates(ctx context.Context, evt UpdatesEvent)
 	NotifyAutomation(ctx context.Context, evt AutomationEvent)
@@ -83,6 +84,23 @@ func Unregister(name string) {
 	delete(notifiers, name)
 }
 
+// enqueue 在独立 goroutine 中执行一次通知发送，
+// 使广播调用方（更新检测 / 自动更新 / 清理任务）不被网络耗时阻塞。
+func enqueue(job func()) {
+	go func() {
+		defer func() { _ = recover() }()
+		job()
+	}()
+}
+
+// detached 返回一个与调用方取消解耦、但自带超时的 ctx，
+// 避免调用方 ctx 在扫描结束后被取消导致通知发不出去。
+func detached(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), broadcastTimeout)
+}
+
+const broadcastTimeout = 3 * time.Minute
+
 func snapshot() []Notifier {
 	mu.RLock()
 	defer mu.RUnlock()
@@ -109,10 +127,12 @@ func BroadcastUpdates(ctx context.Context, evt UpdatesEvent) {
 		evt.At = time.Now()
 	}
 	for _, n := range snapshot() {
-		func(n Notifier) {
-			defer func() { _ = recover() }()
-			n.NotifyUpdates(ctx, evt)
-		}(n)
+		n := n
+		enqueue(func() {
+			sendCtx, cancel := detached(ctx)
+			defer cancel()
+			n.NotifyUpdates(sendCtx, evt)
+		})
 	}
 }
 
@@ -122,9 +142,11 @@ func BroadcastAutomation(ctx context.Context, evt AutomationEvent) {
 		evt.At = time.Now()
 	}
 	for _, n := range snapshot() {
-		func(n Notifier) {
-			defer func() { _ = recover() }()
-			n.NotifyAutomation(ctx, evt)
-		}(n)
+		n := n
+		enqueue(func() {
+			sendCtx, cancel := detached(ctx)
+			defer cancel()
+			n.NotifyAutomation(sendCtx, evt)
+		})
 	}
 }

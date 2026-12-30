@@ -46,6 +46,8 @@ dist-*/
 
 # Local build artifacts (wecom fork)
 .gopath/
+.gocache/
 npm-cache/
 release/
-
+# deploy 目录里的预编译二进制随部署包一起提交
+!deploy/release/

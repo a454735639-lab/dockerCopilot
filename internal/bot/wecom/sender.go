@@ -9,8 +9,16 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/zeromicro/go-zero/core/logx"
+)
+
+const (
+	// maxRetries 可重试错误的最大重试次数（不含首次发送）。
+	maxRetries = 2
+	// retryBaseDelay 首次重试的等待时长，之后按 2 倍递增。
+	retryBaseDelay = 500 * time.Millisecond
 )
 
 // Message 一条企业微信通知消息。企业微信自建应用支持 text / news 两种类型，
@@ -75,11 +83,49 @@ func (s *Sender) sendOnceWithToken(ctx context.Context, toUser string, msg Messa
 	// 企业微信 text 消息正文必须 ≤2048 字节（UTF-8），超长需分块发送。
 	// 参照 MoviePilot v3 的 __split_content。
 	for _, chunk := range splitContent(msg.Text, 2048) {
-		if err := s.sendTextChunk(ctx, token, toUser, chunk); err != nil {
+		if err := s.sendTextChunkWithRetry(ctx, token, toUser, chunk); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// sendTextChunkWithRetry 发送单个分块，并对平台级可重试错误做指数退避重试。
+// 企业微信 -1（系统繁忙）、45009（接口调用超频）、45011（接口并发调用超频）
+// 属于瞬时错误，退避后重试可恢复；其余错误立即返回，避免掩盖真实问题。
+func (s *Sender) sendTextChunkWithRetry(ctx context.Context, token, toUser, text string) error {
+	delay := retryBaseDelay
+	var lastErr error
+	for attempt := 0; attempt <= maxRetries; attempt++ {
+		err := s.sendTextChunk(ctx, token, toUser, text)
+		if err == nil {
+			return nil
+		}
+		lastErr = err
+		if !isRetryableErr(err) {
+			return err
+		}
+		if attempt == maxRetries {
+			break
+		}
+		if err := sleepWithContext(ctx, delay); err != nil {
+			return lastErr
+		}
+		delay *= 2
+	}
+	return lastErr
+}
+
+// sleepWithContext 等待指定时长，若 ctx 被取消则提前返回。
+func sleepWithContext(ctx context.Context, d time.Duration) error {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
 }
 
 func (s *Sender) sendTextChunk(ctx context.Context, token, toUser, text string) error {
@@ -153,6 +199,20 @@ func isTokenExpiredErr(err error) bool {
 	}
 	switch apiErr.errcode {
 	case 40014, 42001, 41001:
+		return true
+	}
+	return false
+}
+
+// isRetryableErr 判断是否为平台级瞬时错误，可退避重试。
+// -1：系统繁忙；45009：接口调用超频；45011：接口并发调用超频。
+func isRetryableErr(err error) bool {
+	apiErr, ok := err.(*wecomAPIError)
+	if !ok {
+		return false
+	}
+	switch apiErr.errcode {
+	case -1, 45009, 45011:
 		return true
 	}
 	return false

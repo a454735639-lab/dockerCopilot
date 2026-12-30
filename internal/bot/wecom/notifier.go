@@ -47,11 +47,39 @@ func (n *wecomNotifier) NotifyUpdates(ctx context.Context, evt botnotify.Updates
 	items := make([]NotifyUpdateItem, 0, len(evt.Items))
 	for _, item := range evt.Items {
 		items = append(items, NotifyUpdateItem{
-			Name:      item.Name,
-			ImageRef:  oneLine(item.Image),
+			Name:     item.Name,
+			ImageRef: oneLine(item.Image),
 		})
 	}
+	// 附加镜像更新摘要：仅在启用时执行，且最多为前若干个镜像抓取，
+	// 失败静默降级为空摘要，不影响通知送达。
+	if wcCfg.ReleaseSummary {
+		attachReleaseSummaries(ctx, n.svcCtx, items, wcCfg)
+	}
 	sendNotificationToTargets(ctx, wcCfg, targets, renderUpdateNotification(evt.Instance, items))
+}
+
+// attachReleaseSummaries 为待通知镜像补充更新摘要。
+// 摘要来自镜像标签指向的 GitHub Release，其次 Docker Hub 标签接口。
+func attachReleaseSummaries(ctx context.Context, svcCtx *svc.ServiceContext, items []NotifyUpdateItem, cfg Config) {
+	if !cfg.ReleaseSummary || len(items) == 0 {
+		return
+	}
+	refs := make([]string, 0, len(items))
+	for i := range items {
+		ref := strings.TrimSpace(items[i].ImageRef)
+		if ref == "" {
+			ref = strings.TrimSpace(items[i].CreateRef)
+		}
+		items[i].ImageRef = ref
+		refs = append(refs, ref)
+	}
+	summaries := fetchReleaseSummaries(ctx, svcCtx, refs)
+	for i := range items {
+		if summary, ok := summaries[strings.TrimSpace(items[i].ImageRef)]; ok {
+			items[i].Summary = summary
+		}
+	}
 }
 
 func (n *wecomNotifier) NotifyAutomation(ctx context.Context, evt botnotify.AutomationEvent) {

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/onlyLTY/dockerCopilot/internal/domain/botreload"
 	"github.com/onlyLTY/dockerCopilot/internal/svc"
@@ -74,8 +75,14 @@ func (m *runtimeManager) reload(ctx context.Context, svcCtx *svc.ServiceContext,
 	runCtx, cancel := context.WithCancel(ctx)
 	// 企业微信只作为出站通知渠道注册，不处理入站命令。
 	registerNotifier(svcCtx)
-	if allowInitialize {
-		SendStartupNotification(runCtx, cfg, "none", startupInstanceNames(cfg))
+	// 启动通知默认关闭，避免每次重启都推送打扰；需要时在配置里显式开启。
+	if allowInitialize && wcCfg.StartupNotify {
+		// 异步发送，避免网络耗时阻塞配置重载（重载持锁）。
+		go func(cfg svc.BackupRuntimeConfig) {
+			sendCtx, sendCancel := context.WithTimeout(runCtx, 30*time.Second)
+			defer sendCancel()
+			SendStartupNotification(sendCtx, cfg, "none", startupInstanceNames(cfg))
+		}(cfg)
 	}
 	m.cancel = cancel
 	logx.Infof("企业微信通知配置已加载: corp_id=%s agent_id=%s", maskCorpID(wcCfg.CorpID), wcCfg.AgentID)

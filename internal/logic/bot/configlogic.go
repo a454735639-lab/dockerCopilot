@@ -274,7 +274,7 @@ func hasAnyConfigPayload(req *types.BotConfigReq) bool {
 		strings.TrimSpace(req.WeComAPIBase) != "" ||
 		strings.TrimSpace(req.WeComToUser) != "" ||
 		strings.TrimSpace(req.WeComNotifyTargets) != "" ||
-		req.NotifyOnUpdate || req.InteractiveEnabled || req.RichInteractionsEnabled || req.AutoCleanImages || req.AutoUpdateContainers || req.AutoBackupJson || req.AutoBackupCompose || req.MultiInstanceEnabled || req.WeComEnabled
+		req.NotifyOnUpdate || req.InteractiveEnabled || req.RichInteractionsEnabled || req.AutoCleanImages || req.AutoUpdateContainers || req.AutoBackupJson || req.AutoBackupCompose || req.MultiInstanceEnabled || req.WeComEnabled || req.WeComStartupNotify || req.WeComReleaseSummary
 }
 
 func (l *ConfigLogic) SaveConfig(req *types.BotConfigReq) (resp *types.Resp, err error) {
@@ -525,6 +525,8 @@ func (l *ConfigLogic) SaveConfig(req *types.BotConfigReq) (resp *types.Resp, err
 	cfg.WeCom["agent_id"] = requestOrExisting(req.WeComAgentID, cfg.WeCom, "agent_id", "")
 	cfg.WeCom["proxy_url"] = requestOrExisting(req.WeComProxyURL, cfg.WeCom, "proxy_url", "")
 	cfg.WeCom["api_base"] = requestOrExisting(req.WeComAPIBase, cfg.WeCom, "api_base", "")
+	cfg.WeCom["startup_notify"] = requestBoolOrExisting(req, "wecomStartupNotify", req.WeComStartupNotify, cfg.WeCom, "startup_notify", false)
+	cfg.WeCom["release_summary"] = requestBoolOrExisting(req, "wecomReleaseSummary", req.WeComReleaseSummary, cfg.WeCom, "release_summary", true)
 	if req.HasField("wecomToUser") {
 		cfg.WeCom["to_user"] = splitLinesOrComma(req.WeComToUser)
 	} else if _, ok := cfg.WeCom["to_user"]; !ok {

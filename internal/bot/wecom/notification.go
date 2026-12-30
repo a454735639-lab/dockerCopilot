@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 
 	"github.com/onlyLTY/dockerCopilot/internal/domain/botnotify"
 	"github.com/onlyLTY/dockerCopilot/internal/domain/inventory"
@@ -13,9 +14,11 @@ import (
 
 // NotifyUpdateItem 可更新容器的精简描述。
 type NotifyUpdateItem struct {
-	Name     string
-	ImageRef string
+	Name      string
+	ImageRef  string
 	CreateRef string
+	// Summary 镜像更新摘要（可为空；仅在启用 release_summary 时填充）。
+	Summary ReleaseSummary
 }
 
 // wecomTarget 企业微信通知接收者。
@@ -69,6 +72,9 @@ func renderUpdateNotificationText(instanceName string, items []NotifyUpdateItem)
 		b.WriteString(fmt.Sprintf("%d. %s\n", i+1, item.Name))
 		if ref := strings.TrimSpace(firstNonEmpty(item.ImageRef, item.CreateRef)); ref != "" {
 			b.WriteString("   " + shortenText(ref, 52) + "\n")
+		}
+		if line := ReleaseSummaryLine(item.Summary); line != "" {
+			b.WriteString("   摘要: " + line + "\n")
 		}
 	}
 	if len(items) > limit {
@@ -132,12 +138,39 @@ func notificationInstanceName(instanceName string) string {
 }
 
 func sendNotificationToTargets(ctx context.Context, cfg Config, targets []wecomTarget, msg Message) {
-	sender := NewSender(cfg, nil, nil)
+	sender := sharedSender(cfg)
 	for _, target := range targets {
 		if err := sender.Send(ctx, target.ToUser, msg); err != nil {
 			logx.Errorf("发送企业微信通知失败: %v", err)
 		}
 	}
+}
+
+// 共享发送器缓存：同一套企业微信配置复用同一个 Sender，
+// 从而复用其内部的 access_token 缓存，避免每次通知都重新调用 gettoken
+// （企业微信 gettoken 有频率限制，超限会返回 45009）。
+var (
+	sharedSenderMu     sync.Mutex
+	sharedSenderCached *Sender
+	sharedSenderKey    string
+)
+
+// senderCacheKey 返回影响 Sender 行为的配置指纹；任一项变化都会重建发送器。
+func senderCacheKey(cfg Config) string {
+	c := cfg.Normalized()
+	return strings.Join([]string{c.CorpID, c.AgentID, c.AppSecret, c.APIBase, c.ProxyURL}, "\x00")
+}
+
+func sharedSender(cfg Config) *Sender {
+	key := senderCacheKey(cfg)
+	sharedSenderMu.Lock()
+	defer sharedSenderMu.Unlock()
+	if sharedSenderCached != nil && sharedSenderKey == key {
+		return sharedSenderCached
+	}
+	sharedSenderCached = NewSender(cfg, nil, nil)
+	sharedSenderKey = key
+	return sharedSenderCached
 }
 
 // notificationTargets 从运行时配置读取企业微信通知接收者。

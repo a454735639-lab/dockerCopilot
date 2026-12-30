@@ -69,6 +69,8 @@ export function Bot() {
     wecomApiBase: '',
     wecomToUser: '',
     wecomNotifyTargets: '',
+    wecomStartupNotify: false,
+    wecomReleaseSummary: true,
   })
   const [showToken, setShowToken] = useState(false)
   const [showProxyPassword, setShowProxyPassword] = useState(false)
@@ -143,11 +145,13 @@ export function Bot() {
         wecomEnabled: wecom.enabled ?? false,
         wecomCorpId: wecom.corp_id || '',
         wecomAgentId: wecom.agent_id || '',
-    wecomAppSecret: wecom.app_secret || '',
-    wecomProxyUrl: wecom.proxy_url || '',
-    wecomApiBase: wecom.api_base || '',
-    wecomToUser: Array.isArray(wecom.to_user) ? wecom.to_user.join('\n') : '',
+        wecomAppSecret: wecom.app_secret || '',
+        wecomProxyUrl: wecom.proxy_url || '',
+        wecomApiBase: wecom.api_base || '',
+        wecomToUser: Array.isArray(wecom.to_user) ? wecom.to_user.join('\n') : '',
         wecomNotifyTargets: Array.isArray(wecom.notify_targets) ? wecom.notify_targets.join('\n') : '',
+        wecomStartupNotify: wecom.startup_notify ?? false,
+        wecomReleaseSummary: wecom.release_summary ?? true,
       }))
       setDirty(false)
     } catch (error) {
@@ -405,6 +409,8 @@ export function Bot() {
     wecomApiBase: config.wecomApiBase || '',
     wecomToUser: config.wecomToUser || '',
     wecomNotifyTargets: config.wecomNotifyTargets || '',
+    wecomStartupNotify: !!config.wecomStartupNotify,
+    wecomReleaseSummary: !!config.wecomReleaseSummary,
   })
 
   const downloadConfigFile = () => {
@@ -479,8 +485,10 @@ export function Bot() {
     wecomProxyUrl: raw?.wecomProxyUrl ?? '',
     wecomApiBase: raw?.wecomApiBase ?? '',
     wecomToUser: raw?.wecomToUser ?? '',
-      wecomNotifyTargets: raw?.wecomNotifyTargets ?? '',
-    }
+    wecomNotifyTargets: raw?.wecomNotifyTargets ?? '',
+    wecomStartupNotify: raw?.wecomStartupNotify ?? false,
+    wecomReleaseSummary: raw?.wecomReleaseSummary ?? true,
+  }
     setConfig(next)
     try {
       const list = JSON.parse(next.instances || '[]')
@@ -879,14 +887,24 @@ export function Bot() {
                   className={cn(inputClass, 'resize-none font-mono')}
                 />
               </Field>
-              <Field label="通知目标 (可选)">
+              <Field label="接收者 (可选，覆盖上方 UserID)">
                 <textarea
                   value={config.wecomNotifyTargets}
                   onChange={(e) => handleChange('wecomNotifyTargets', e.target.value)}
                   rows={2}
-                  placeholder="一行一个事件目标；留空 = 全部"
+                  placeholder="一行一个接收者 UserID；留空 = 使用上方接收者"
                   className={cn(inputClass, 'resize-none font-mono')}
                 />
+              </Field>
+              <Field label="启动通知">
+                <div className={togglePanelClass}>
+                  <SectionToggle checked={config.wecomStartupNotify} onChange={() => handleChange('wecomStartupNotify', !config.wecomStartupNotify)} textOn="已开启" textOff="已关闭" />
+                </div>
+              </Field>
+              <Field label="更新摘要">
+                <div className={togglePanelClass}>
+                  <SectionToggle checked={config.wecomReleaseSummary} onChange={() => handleChange('wecomReleaseSummary', !config.wecomReleaseSummary)} textOn="已开启" textOff="已关闭" />
+                </div>
               </Field>
               <div className="sm:col-span-2 rounded-lg border border-indigo-100 bg-indigo-50 px-3 py-2 text-xs text-indigo-800 dark:border-indigo-900/50 dark:bg-indigo-950/30 dark:text-indigo-200">
                 <div className="font-medium">自建应用模式</div>

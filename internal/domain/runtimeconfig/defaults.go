@@ -71,13 +71,16 @@ func Default(secretKey string) Config {
 			"buttons_enabled":       false,
 		},
 		WeCom: map[string]interface{}{
-			"enabled":       false,
-			"corp_id":       "",
-			"agent_id":      "",
-			"app_secret":    "",
-			"proxy_url":     "",
-			"to_user":       []string{},
-			"notify_targets": []string{},
+			"enabled":         false,
+			"corp_id":         "",
+			"agent_id":        "",
+			"app_secret":      "",
+			"proxy_url":       "",
+			"api_base":        "",
+			"to_user":         []string{},
+			"notify_targets":  []string{},
+			"startup_notify":  false,
+			"release_summary": true,
 		},
 	}
 }

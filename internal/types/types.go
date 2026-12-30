@@ -240,6 +240,8 @@ type BotConfigReq struct {
 	WeComAPIBase             string          `json:"wecomApiBase,optional"`
 	WeComToUser              string          `json:"wecomToUser,optional"`
 	WeComNotifyTargets       string          `json:"wecomNotifyTargets,optional"`
+	WeComStartupNotify       bool            `json:"wecomStartupNotify,optional"`
+	WeComReleaseSummary      bool            `json:"wecomReleaseSummary,optional"`
 	PresentFields            map[string]bool `json:"-"`
 }
 
