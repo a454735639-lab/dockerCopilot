@@ -5,6 +5,7 @@ type Config struct {
 	Dockercopilot map[string]interface{} `json:"dockercopilot"`
 	Telegram      map[string]interface{} `json:"telegram"`
 	QQBot         map[string]interface{} `json:"qqbot"`
+	WeCom         map[string]interface{} `json:"wecom"`
 }
 
 func (c *Config) FillDefaults(defaults Config) {
@@ -25,6 +26,11 @@ func (c *Config) FillDefaults(defaults Config) {
 		c.QQBot = defaults.QQBot
 	} else {
 		fillMissingMapValues(c.QQBot, defaults.QQBot)
+	}
+	if c.WeCom == nil {
+		c.WeCom = defaults.WeCom
+	} else {
+		fillMissingMapValues(c.WeCom, defaults.WeCom)
 	}
 }
 

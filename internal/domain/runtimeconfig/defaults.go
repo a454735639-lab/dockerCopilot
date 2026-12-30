@@ -70,5 +70,14 @@ func Default(secretKey string) Config {
 			"markdown_enabled":      false,
 			"buttons_enabled":       false,
 		},
+		WeCom: map[string]interface{}{
+			"enabled":       false,
+			"corp_id":       "",
+			"agent_id":      "",
+			"app_secret":    "",
+			"proxy_url":     "",
+			"to_user":       []string{},
+			"notify_targets": []string{},
+		},
 	}
 }

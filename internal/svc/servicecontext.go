@@ -70,6 +70,7 @@ type backupRuntimeConfig struct {
 	Dockercopilot map[string]interface{} `json:"dockercopilot"`
 	Telegram      map[string]interface{} `json:"telegram"`
 	QQBot         map[string]interface{} `json:"qqbot"`
+	WeCom         map[string]interface{} `json:"wecom"`
 }
 
 func NewServiceContext(c config.Config) *ServiceContext {
@@ -653,6 +654,7 @@ func LoadRuntimeConfigForRead() (backupRuntimeConfig, error) {
 		Dockercopilot: cfg.Dockercopilot,
 		Telegram:      cfg.Telegram,
 		QQBot:         cfg.QQBot,
+		WeCom:         cfg.WeCom,
 	}, err
 }
 

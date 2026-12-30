@@ -58,6 +58,9 @@ func (l *ConfigLogic) GetConfig() (resp *types.Resp, err error) {
 	if cfg.QQBot == nil {
 		cfg.QQBot = map[string]interface{}{}
 	}
+	if cfg.WeCom == nil {
+		cfg.WeCom = map[string]interface{}{}
+	}
 	if _, ok := cfg.Dockercopilot["host_lan_ip"]; !ok {
 		cfg.Dockercopilot["host_lan_ip"] = ""
 	}
@@ -68,6 +71,9 @@ func (l *ConfigLogic) GetConfig() (resp *types.Resp, err error) {
 	resp.Msg = "success"
 	if secret := strings.TrimSpace(toString(cfg.QQBot["app_secret"])); secret != "" {
 		cfg.QQBot["app_secret"] = maskedSecretPlaceholder
+	}
+	if secret := strings.TrimSpace(toString(cfg.WeCom["app_secret"])); secret != "" {
+		cfg.WeCom["app_secret"] = maskedSecretPlaceholder
 	}
 	resp.Data = cfg
 	return resp, nil
@@ -261,7 +267,14 @@ func hasAnyConfigPayload(req *types.BotConfigReq) bool {
 		strings.TrimSpace(req.QQBotAllowedUserOpenIDs) != "" ||
 		strings.TrimSpace(req.QQBotAllowedGroupOpenIDs) != "" ||
 		strings.TrimSpace(req.QQBotNotifyTargets) != "" ||
-		req.NotifyOnUpdate || req.InteractiveEnabled || req.RichInteractionsEnabled || req.AutoCleanImages || req.AutoUpdateContainers || req.AutoBackupJson || req.AutoBackupCompose || req.MultiInstanceEnabled
+		strings.TrimSpace(req.WeComCorpID) != "" ||
+		strings.TrimSpace(req.WeComAgentID) != "" ||
+		strings.TrimSpace(req.WeComAppSecret) != "" ||
+		strings.TrimSpace(req.WeComProxyURL) != "" ||
+		strings.TrimSpace(req.WeComAPIBase) != "" ||
+		strings.TrimSpace(req.WeComToUser) != "" ||
+		strings.TrimSpace(req.WeComNotifyTargets) != "" ||
+		req.NotifyOnUpdate || req.InteractiveEnabled || req.RichInteractionsEnabled || req.AutoCleanImages || req.AutoUpdateContainers || req.AutoBackupJson || req.AutoBackupCompose || req.MultiInstanceEnabled || req.WeComEnabled
 }
 
 func (l *ConfigLogic) SaveConfig(req *types.BotConfigReq) (resp *types.Resp, err error) {
@@ -497,6 +510,31 @@ func (l *ConfigLogic) SaveConfig(req *types.BotConfigReq) (resp *types.Resp, err
 	}
 	cfg.QQBot["markdown_enabled"] = requestBoolOrExisting(req, "qqbotMarkdownEnabled", req.QQBotMarkdownEnabled, cfg.QQBot, "markdown_enabled", false)
 	cfg.QQBot["buttons_enabled"] = requestBoolOrExisting(req, "qqbotButtonsEnabled", req.QQBotButtonsEnabled, cfg.QQBot, "buttons_enabled", false)
+	if cfg.WeCom == nil {
+		cfg.WeCom = map[string]interface{}{}
+	}
+	cfg.WeCom["enabled"] = requestBoolOrExisting(req, "wecomEnabled", req.WeComEnabled, cfg.WeCom, "enabled", false)
+	cfg.WeCom["corp_id"] = requestOrExisting(req.WeComCorpID, cfg.WeCom, "corp_id", "")
+	if req.HasField("wecomAppSecret") {
+		if !isMaskedSecretPlaceholder(req.WeComAppSecret) {
+			cfg.WeCom["app_secret"] = strings.TrimSpace(req.WeComAppSecret)
+		}
+	} else if _, ok := cfg.WeCom["app_secret"]; !ok {
+		cfg.WeCom["app_secret"] = ""
+	}
+	cfg.WeCom["agent_id"] = requestOrExisting(req.WeComAgentID, cfg.WeCom, "agent_id", "")
+	cfg.WeCom["proxy_url"] = requestOrExisting(req.WeComProxyURL, cfg.WeCom, "proxy_url", "")
+	cfg.WeCom["api_base"] = requestOrExisting(req.WeComAPIBase, cfg.WeCom, "api_base", "")
+	if req.HasField("wecomToUser") {
+		cfg.WeCom["to_user"] = splitLinesOrComma(req.WeComToUser)
+	} else if _, ok := cfg.WeCom["to_user"]; !ok {
+		cfg.WeCom["to_user"] = []string{}
+	}
+	if req.HasField("wecomNotifyTargets") {
+		cfg.WeCom["notify_targets"] = splitLinesOrComma(req.WeComNotifyTargets)
+	} else if _, ok := cfg.WeCom["notify_targets"]; !ok {
+		cfg.WeCom["notify_targets"] = []string{}
+	}
 	if strings.TrimSpace(req.DefaultInstance) != "" {
 		cfg.Dockercopilot["default_instance"] = strings.TrimSpace(req.DefaultInstance)
 	}
@@ -607,6 +645,12 @@ func (l *ConfigLogic) SaveConfig(req *types.BotConfigReq) (resp *types.Resp, err
 	if err := botreload.ReloadTelegram(context.Background()); err != nil {
 		resp.Code = 500
 		resp.Msg = "配置已保存，但重载 Telegram Bot 失败: " + err.Error()
+		resp.Data = cfg
+		return resp, nil
+	}
+	if err := botreload.ReloadWeCom(context.Background()); err != nil {
+		resp.Code = 500
+		resp.Msg = "配置已保存，但重载企业微信通知失败: " + err.Error()
 		resp.Data = cfg
 		return resp, nil
 	}

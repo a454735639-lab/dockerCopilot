@@ -1,4 +1,4 @@
-﻿import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Bot as BotIcon,
   Save,
@@ -61,10 +61,19 @@ export function Bot() {
     qqbotRecentIdentities: [],
     qqbotMarkdownEnabled: false,
     qqbotButtonsEnabled: false,
+    wecomEnabled: false,
+    wecomCorpId: '',
+    wecomAgentId: '',
+    wecomAppSecret: '',
+    wecomProxyUrl: '',
+    wecomApiBase: '',
+    wecomToUser: '',
+    wecomNotifyTargets: '',
   })
   const [showToken, setShowToken] = useState(false)
   const [showProxyPassword, setShowProxyPassword] = useState(false)
   const [showQQBotSecret, setShowQQBotSecret] = useState(false)
+  const [showWeComSecret, setShowWeComSecret] = useState(false)
   const [saving, setSaving] = useState(false)
   const [loading, setLoading] = useState(true)
   const [message, setMessage] = useState('')
@@ -86,6 +95,7 @@ export function Bot() {
       const proxy = telegram.proxy || {}
       const dockercopilot = data.dockercopilot || {}
       const qqbot = data.qqbot || {}
+      const wecom = data.wecom || {}
       const instances = Array.isArray(dockercopilot.instances) && dockercopilot.instances.length > 0
         ? dockercopilot.instances
         : [{ name: 'local', api_url: 'http://127.0.0.1:12712', secret_key: '', timeout: 30 }]
@@ -130,6 +140,14 @@ export function Bot() {
         qqbotRecentIdentities: Array.isArray(qqbot.recent_identities) ? qqbot.recent_identities : [],
         qqbotMarkdownEnabled: qqbot.markdown_enabled ?? false,
         qqbotButtonsEnabled: qqbot.buttons_enabled ?? false,
+        wecomEnabled: wecom.enabled ?? false,
+        wecomCorpId: wecom.corp_id || '',
+        wecomAgentId: wecom.agent_id || '',
+    wecomAppSecret: wecom.app_secret || '',
+    wecomProxyUrl: wecom.proxy_url || '',
+    wecomApiBase: wecom.api_base || '',
+    wecomToUser: Array.isArray(wecom.to_user) ? wecom.to_user.join('\n') : '',
+        wecomNotifyTargets: Array.isArray(wecom.notify_targets) ? wecom.notify_targets.join('\n') : '',
       }))
       setDirty(false)
     } catch (error) {
@@ -379,6 +397,14 @@ export function Bot() {
     qqbotAllowedGroupOpenids: config.qqbotAllowedGroupOpenids || '',
     qqbotMarkdownEnabled: !!config.qqbotMarkdownEnabled,
     qqbotButtonsEnabled: !!config.qqbotButtonsEnabled,
+    wecomEnabled: !!config.wecomEnabled,
+    wecomCorpId: config.wecomCorpId || '',
+    wecomAgentId: config.wecomAgentId || '',
+    wecomAppSecret: config.wecomAppSecret || '',
+    wecomProxyUrl: config.wecomProxyUrl || '',
+    wecomApiBase: config.wecomApiBase || '',
+    wecomToUser: config.wecomToUser || '',
+    wecomNotifyTargets: config.wecomNotifyTargets || '',
   })
 
   const downloadConfigFile = () => {
@@ -446,6 +472,14 @@ export function Bot() {
       qqbotRecentIdentities: Array.isArray(raw?.qqbotRecentIdentities) ? raw.qqbotRecentIdentities : config.qqbotRecentIdentities,
       qqbotMarkdownEnabled: raw?.qqbotMarkdownEnabled ?? false,
       qqbotButtonsEnabled: raw?.qqbotButtonsEnabled ?? false,
+      wecomEnabled: raw?.wecomEnabled ?? false,
+      wecomCorpId: raw?.wecomCorpId ?? '',
+      wecomAgentId: raw?.wecomAgentId ?? '',
+    wecomAppSecret: raw?.wecomAppSecret ?? '',
+    wecomProxyUrl: raw?.wecomProxyUrl ?? '',
+    wecomApiBase: raw?.wecomApiBase ?? '',
+    wecomToUser: raw?.wecomToUser ?? '',
+      wecomNotifyTargets: raw?.wecomNotifyTargets ?? '',
     }
     setConfig(next)
     try {
@@ -769,6 +803,94 @@ export function Bot() {
                     })}
                   </div>
                 )}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className={cardClass}>
+          <div className={cardHeaderClass}>
+            <div className="flex items-center gap-3">
+              <div className={cn(headerIconClass, 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300')}>
+                <MessageCircle className="h-4 w-4" />
+              </div>
+              <h3 className="text-sm font-semibold text-gray-900 dark:text-white">企业微信通知</h3>
+            </div>
+            <SectionToggle checked={config.wecomEnabled} onChange={() => handleChange('wecomEnabled', !config.wecomEnabled)} textOn="已开启" textOff="已关闭" />
+          </div>
+          <div className={cardBodyClass}>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field label="企业 CorpID">
+                <input
+                  type="text"
+                  value={config.wecomCorpId}
+                  onChange={(e) => handleChange('wecomCorpId', e.target.value)}
+                  placeholder="企业微信 CorpID"
+                  className={cn(inputClass, 'font-mono')}
+                />
+              </Field>
+              <Field label="应用 AgentId">
+                <input
+                  type="text"
+                  value={config.wecomAgentId}
+                  onChange={(e) => handleChange('wecomAgentId', e.target.value)}
+                  placeholder="应用 AgentId"
+                  className={cn(inputClass, 'font-mono')}
+                />
+              </Field>
+              <Field label="应用 Secret">
+                <div className="relative">
+                  <input
+                    type={showWeComSecret ? 'text' : 'password'}
+                    value={config.wecomAppSecret}
+                    onChange={(e) => handleChange('wecomAppSecret', e.target.value)}
+                    placeholder="应用 Secret"
+                    className={cn(inputClass, 'pr-10 font-mono')}
+                  />
+                  <button onClick={() => setShowWeComSecret(!showWeComSecret)} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300">
+                    {showWeComSecret ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </Field>
+              <Field label="代理地址 (可选)">
+                <input
+                  type="text"
+                  value={config.wecomProxyUrl}
+                  onChange={(e) => handleChange('wecomProxyUrl', e.target.value)}
+                  placeholder="例如: http://127.0.0.1:7890"
+                  className={cn(inputClass, 'font-mono')}
+                />
+              </Field>
+              <Field label="API 基址 (可选)">
+                <input
+                  type="text"
+                  value={config.wecomApiBase}
+                  onChange={(e) => handleChange('wecomApiBase', e.target.value)}
+                  placeholder="留空 = 官方地址；反向代理例如 http://1.2.3.4:56789"
+                  className={cn(inputClass, 'font-mono')}
+                />
+              </Field>
+              <Field label="接收者 UserID">
+                <textarea
+                  value={config.wecomToUser}
+                  onChange={(e) => handleChange('wecomToUser', e.target.value)}
+                  rows={2}
+                  placeholder="一行一个，或用逗号分隔；@all 表示全员"
+                  className={cn(inputClass, 'resize-none font-mono')}
+                />
+              </Field>
+              <Field label="通知目标 (可选)">
+                <textarea
+                  value={config.wecomNotifyTargets}
+                  onChange={(e) => handleChange('wecomNotifyTargets', e.target.value)}
+                  rows={2}
+                  placeholder="一行一个事件目标；留空 = 全部"
+                  className={cn(inputClass, 'resize-none font-mono')}
+                />
+              </Field>
+              <div className="sm:col-span-2 rounded-lg border border-indigo-100 bg-indigo-50 px-3 py-2 text-xs text-indigo-800 dark:border-indigo-900/50 dark:bg-indigo-950/30 dark:text-indigo-200">
+                <div className="font-medium">自建应用模式</div>
+                <div className="mt-1 text-indigo-700 dark:text-indigo-300">使用企业微信自建应用：corp_id + agent_id + app_secret → 获取 access_token → 发送文本消息。需在应用内配置可信 IP 白名单。</div>
               </div>
             </div>
           </div>

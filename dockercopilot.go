@@ -18,6 +18,7 @@ import (
 	"github.com/onlyLTY/dockerCopilot/internal/automation"
 	qqbotruntime "github.com/onlyLTY/dockerCopilot/internal/bot/qqbot"
 	telegramruntime "github.com/onlyLTY/dockerCopilot/internal/bot/telegram"
+	wecomruntime "github.com/onlyLTY/dockerCopilot/internal/bot/wecom"
 	"github.com/onlyLTY/dockerCopilot/internal/config"
 	"github.com/onlyLTY/dockerCopilot/internal/domain/botnotify"
 	"github.com/onlyLTY/dockerCopilot/internal/domain/runtimeconfig"
@@ -164,6 +165,11 @@ export const customImageLogos = {
 		logx.Errorf("启动 QQBot 失败: %v", err)
 	} else {
 		logx.Infof("QQBot 启动流程已完成")
+	}
+	if err := wecomruntime.Start(context.Background(), ctx); err != nil {
+		logx.Errorf("启动企业微信通知失败: %v", err)
+	} else {
+		logx.Infof("企业微信通知启动流程已完成")
 	}
 	logx.Infof("程序版本=%s", config.Version)
 

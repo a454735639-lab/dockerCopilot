@@ -232,6 +232,14 @@ type BotConfigReq struct {
 	QQBotNotifyTargets       string          `json:"qqbotNotifyTargets,optional"`
 	QQBotMarkdownEnabled     bool            `json:"qqbotMarkdownEnabled,optional"`
 	QQBotButtonsEnabled      bool            `json:"qqbotButtonsEnabled,optional"`
+	WeComEnabled             bool            `json:"wecomEnabled,optional"`
+	WeComCorpID              string          `json:"wecomCorpId,optional"`
+	WeComAgentID             string          `json:"wecomAgentId,optional"`
+	WeComAppSecret           string          `json:"wecomAppSecret,optional"`
+	WeComProxyURL            string          `json:"wecomProxyUrl,optional"`
+	WeComAPIBase             string          `json:"wecomApiBase,optional"`
+	WeComToUser              string          `json:"wecomToUser,optional"`
+	WeComNotifyTargets       string          `json:"wecomNotifyTargets,optional"`
 	PresentFields            map[string]bool `json:"-"`
 }
 
