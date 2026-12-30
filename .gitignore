@@ -43,3 +43,9 @@ front/
 build-out/
 dist-*/
 .trash/
+
+# Local build artifacts (wecom fork)
+.gopath/
+npm-cache/
+release/
+
