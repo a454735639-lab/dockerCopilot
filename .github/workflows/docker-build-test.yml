@@ -47,7 +47,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '22.24.0'
           cache: 'npm'
           cache-dependency-path: |
             package-lock.json
@@ -66,6 +66,8 @@ jobs:
         run: |
           test -f front/pc/index.html
           test -f front/mobile/index.html
+          # 移动端构建 ID 必须固定，否则每次构建产物文件名都会变化
+          test -d front/mobile/_next/static/dockerCopilot
           find front -maxdepth 3 -type f | sort
 
       - name: Upload frontend artifacts
@@ -113,6 +115,11 @@ jobs:
       - name: Get version from file
         run: echo "VERSION=$(cat version)" >> "$GITHUB_ENV"
 
+      - name: Resolve reproducible build metadata
+        run: |
+          echo "BUILD_DATE=$(TZ=UTC git log -1 --date=format-local:'%Y-%m-%dT%H:%M:%SZ' --format=%cd)" >> "$GITHUB_ENV"
+          echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
+
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
@@ -123,7 +130,6 @@ jobs:
         run: |
           test -f front/pc/index.html
           test -f front/mobile/index.html
-          BUILD_DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
           CGO_ENABLED=0 GOOS=linux GOARCH=${{ matrix.arch }} go build -a --trimpath -ldflags="-w -s -X github.com/onlyLTY/dockerCopilot/internal/config.Version=${{ env.VERSION }} -X github.com/onlyLTY/dockerCopilot/internal/config.BuildDate=${BUILD_DATE}" -o docker-context/linux/${{ matrix.arch }}/dockerCopilot .
 
       - name: Prepare docker context payload
@@ -195,8 +201,14 @@ jobs:
             } >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Resolve reproducible build metadata
+        run: echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
+
       - name: Docker Setup Buildx
         uses: docker/setup-buildx-action@v3
+        with:
+          version: v0.39.1
+          driver-opts: image=moby/buildkit:buildx-stable-1@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
 
       - name: Docker Login to GHCR
         uses: docker/login-action@v3
@@ -213,6 +225,12 @@ jobs:
           platforms: linux/amd64,linux/arm64
           tags: ${{ steps.image_tags.outputs.ghcr }}
           push: true
+          # 关闭 provenance 证明，避免 manifest 里多出 attestation 而无法复现
+          provenance: false
+          # 层内文件时间戳统一为 SOURCE_DATE_EPOCH，保证同一提交重复构建得到相同 digest
+          outputs: type=image,push=true,unpack=false,rewrite-timestamp=true
+        env:
+          SOURCE_DATE_EPOCH: ${{ env.SOURCE_DATE_EPOCH }}
 
       - name: Check DockerHub secrets
         id: dockerhub
@@ -240,3 +258,7 @@ jobs:
           platforms: linux/amd64,linux/arm64
           tags: ${{ steps.image_tags.outputs.dockerhub }}
           push: true
+          provenance: false
+          outputs: type=image,push=true,unpack=false,rewrite-timestamp=true
+        env:
+          SOURCE_DATE_EPOCH: ${{ env.SOURCE_DATE_EPOCH }}
