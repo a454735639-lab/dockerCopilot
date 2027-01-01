@@ -10,6 +10,7 @@ COPY release/${TARGETOS}/${TARGETARCH}/dockerCopilot ./dockerCopilot
 COPY release/etc/. ./etc
 COPY start.sh ./start.sh
 RUN apk add --no-cache tzdata \
+    && rm -f /var/log/apk.log \
     && chmod +x start.sh \
     && chmod +x dockerCopilot
 
